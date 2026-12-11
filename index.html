@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trợ lý Giải Trắc Nghiệm (Đọc Sẵn 4 File PDF Cứng)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PDF.js để đọc toàn bộ nội dung file PDF trên trình duyệt -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Marked.js để render kết quả Markdown đẹp mắt -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    body {
+      background-color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    .markdown-body h3 {
+      font-size: 1.125rem;
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+    .markdown-body p {
+      margin-bottom: 0.75rem;
+      line-height: 1.65;
+      color: #334155;
+    }
+    .markdown-body ul {
+      list-style-type: disc;
+      padding-left: 1.5rem;
+      margin-bottom: 0.75rem;
+      color: #334155;
+    }
+    .markdown-body strong {
+      color: #0284c7;
+    }
+    .markdown-body blockquote {
+      border-left: 3px solid #38bdf8;
+      padding-left: 0.875rem;
+      color: #475569;
+      background: #f0f9ff;
+      padding-top: 0.35rem;
+      padding-bottom: 0.35rem;
+      border-radius: 0 0.5rem 0.5rem 0;
+      margin-bottom: 0.75rem;
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-800 py-8 px-4">
+  <div class="max-w-5xl mx-auto space-y-6">
+
+    <!-- Header -->
+    <header class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <span>📚</span> Giải Trắc Nghiệm
+        </h1>
+        <p class="text-sm text-slate-500 mt-1">
+          Tự động đọc sẵn 4 file PDF mặc định khi mở trang → Chỉ cần dán <strong>Ảnh</strong> hoặc nhập <strong>Text</strong> câu hỏi để trả lời.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-full self-start sm:self-center">
+        <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
+        Model: Gemini 3.5 Flash-Lite
+      </div>
+    </header>
+
+    <!-- 1. Khu vực nhập Gemini API Key + Nút kiểm tra Key -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+      <div class="flex items-center justify-between mb-2">
+        <label for="api-key-input" class="block text-sm font-bold text-slate-800">
+          1. Gemini API Key
+        </label>
+        <a
+          href="https://aistudio.google.com/app/apikey"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-xs text-sky-600 hover:underline font-medium"
+        >
+          Lấy API Key tại Google AI Studio ↗
+        </a>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input
+          id="api-key-input"
+          type="password"
+          placeholder="Dán Gemini API Key của bạn vào đây (AIzaSy...)"
+          class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+        />
+        <div class="flex gap-2">
+          <button
+            id="toggle-key-btn"
+            type="button"
+            class="px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            Hiện
+          </button>
+          <button
+            id="test-key-btn"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>🔌</span>
+            <span id="test-key-label">Kiểm tra Key</span>
+          </button>
+        </div>
+      </div>
+      <div id="key-status-msg" class="text-xs text-slate-400 mt-2">
+        * API Key chỉ lưu tạm trên trình duyệt của bạn (localStorage) và gửi trực tiếp đến Google API.
+      </div>
+    </section>
+
+    <!-- Grid 2 cột: Trạng thái 4 file PDF mặc định & Nhập câu hỏi (Ảnh / Text / Cả hai) -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- 2. Khu vực 4 file PDF mặc định đã nạp sẵn -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-800">
+            2. Bộ 4 File PDF Nguồn (Tự động đọc sẵn)
+          </h2>
+          <span id="pdf-stats-badge" class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
+            Đang tải...
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-sky-50/70 border border-sky-200/80 rounded-xl px-4 py-3 text-xs text-sky-900">
+          <span>4 file PDF được cấu hình sẵn trong code sẽ tự đọc khi mở trang.</span>
+          <div class="flex gap-2">
+            <button
+              id="reload-default-pdfs-btn"
+              type="button"
+              class="px-2.5 py-1 rounded-lg bg-white hover:bg-sky-100 border border-sky-200 font-semibold text-sky-700 cursor-pointer"
+            >
+              ↻ Đọc lại
+            </button>
+            <label
+              for="extra-pdf-input"
+              class="px-2.5 py-1 rounded-lg bg-white hover:bg-sky-100 border border-sky-200 font-semibold text-slate-700 cursor-pointer"
+            >
+              + Thêm file tạm
+            </label>
+            <input id="extra-pdf-input" type="file" accept="application/pdf" multiple class="hidden" />
+          </div>
+        </div>
+
+        <!-- Danh sách trạng thái từng file PDF -->
+        <div id="pdf-file-list" class="mt-4 space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+
+        <!-- Chế độ gửi dữ liệu để tránh vượt 250k tokens/phút -->
+        <div class="mt-4 pt-3 border-t border-slate-100">
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">
+            Chế độ gửi dữ liệu (Giới hạn Free Tier: 250.000 token/phút):
+          </label>
+          <select
+            id="context-mode-select"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          >
+            <option value="smart" selected>
+              ⚡ Thông minh (Khuyên dùng) — Lọc ~30 trang sát câu hỏi nhất (&lt; 45k token)
+            </option>
+            <option value="full">
+              📚 Gửi toàn bộ 100% nội dung tất cả PDF (Chỉ dùng khi tổng &lt; 220k token)
+            </option>
+          </select>
+        </div>
+      </section>
+
+      <!-- 3. Khu vực nhận câu hỏi trắc nghiệm: Ảnh + Text -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-800">
+            3. Câu hỏi trắc nghiệm (Ảnh / Text / Cả hai)
+          </h2>
+          <button
+            id="clear-image-btn"
+            type="button"
+            class="hidden text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+          >
+            Xóa ảnh
+          </button>
+        </div>
+
+        <!-- Khung nhận ảnh -->
+        <div
+          id="image-dropzone"
+          tabindex="0"
+          class="relative min-h-[175px] border-2 border-dashed border-slate-300 hover:border-sky-400 hover:bg-sky-50/40 rounded-xl p-3 text-center cursor-pointer transition flex flex-col items-center justify-center overflow-hidden focus:outline-none focus:ring-2 focus:ring-sky-400"
+        >
+          <div id="image-placeholder" class="flex flex-col items-center justify-center">
+            <span class="text-2xl mb-1.5">🖼️</span>
+            <p class="text-xs sm:text-sm font-semibold text-slate-700">
+              Chọn ảnh, kéo thả, hoặc <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded text-xs">Ctrl + V</kbd> dán ảnh
+            </p>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Không bắt buộc nếu bạn nhập câu hỏi bằng text ở ô dưới
+            </p>
+          </div>
+
+          <img
+            id="question-img-preview"
+            alt="Ảnh câu hỏi trắc nghiệm"
+            class="hidden max-h-48 w-auto rounded-lg object-contain shadow-sm"
+          />
+          <input id="question-img-input" type="file" accept="image/*" class="hidden" />
+        </div>
+
+        <!-- Khung nhập text câu hỏi / ghi chú thêm -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="question-text-input" class="text-xs font-bold text-slate-700">
+              Nội dung câu hỏi (Text) hoặc ghi chú thêm:
+            </label>
+            <button
+              id="clear-text-btn"
+              type="button"
+              class="text-xs text-slate-400 hover:text-rose-600 cursor-pointer"
+            >
+              Xóa text
+            </button>
+          </div>
+          <textarea
+            id="question-text-input"
+            rows="4"
+            placeholder="Ví dụ: Dán câu hỏi trắc nghiệm (A, B, C, D) vào đây, hoặc để trống nếu chỉ dùng ảnh, hoặc ghi thêm yêu cầu/đáp án bổ sung..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 resize-y"
+          ></textarea>
+        </div>
+      </section>
+    </div>
+
+    <!-- Nút thực thi -->
+    <div class="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+      <div id="status-text" class="text-sm text-slate-600">
+        Đang khởi tạo và đọc sẵn 4 file PDF mặc định...
+      </div>
+      <button
+        id="solve-btn"
+        type="button"
+        class="w-full sm:w-auto px-6 py-3 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer shrink-0"
+      >
+        <span>✨ Giải Trắc Nghiệm</span>
+      </button>
+    </div>
+
+    <!-- 4. Khu vực hiển thị kết quả -->
+    <section id="result-section" class="hidden bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+      <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <span>✅</span> Kết quả & Đối chiếu tài liệu
+          </h2>
+          <p id="token-usage-info" class="text-xs text-slate-400 mt-0.5"></p>
+        </div>
+        <button
+          id="copy-result-btn"
+          type="button"
+          class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+        >
+          Sao chép kết quả
+        </button>
+      </div>
+      <div id="result-content" class="markdown-body text-sm sm:text-base"></div>
+    </section>
+
+  </div>
+
+  <script>
+    /* =========================================================
+       CẤU HÌNH 4 FILE PDF CỨNG MẶC ĐỊNH
+       Đổi đường dẫn/tên file cho đúng bộ tài liệu của bạn
+    ========================================================== */
+    const DEFAULT_PDF_URLS = [
+      './docs/tai-lieu-1.pdf',
+      './docs/tai-lieu-2.pdf',
+      './docs/tai-lieu-3.pdf',
+      './docs/tai-lieu-4.pdf'
+    ];
+
+    const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    const CHARS_PER_TOKEN_EST = 2.6;
+    const SAFE_MAX_CHARS = 125000;
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    /* =========================================================
+       1. QUẢN LÝ GEMINI API KEY & KIỂM TRA KEY
+    ========================================================== */
+    const apiKeyInput = document.getElementById('api-key-input');
+    const toggleKeyBtn = document.getElementById('toggle-key-btn');
+    const testKeyBtn = document.getElementById('test-key-btn');
+    const testKeyLabel = document.getElementById('test-key-label');
+    const keyStatusMsg = document.getElementById('key-status-msg');
+
+    const savedKey = localStorage.getItem('gemini_api_key_pdf_quiz');
+    if (savedKey) apiKeyInput.value = savedKey;
+
+    function setKeyStatus(type, message) {
+      keyStatusMsg.className = 'text-xs mt-2 font-medium ';
+      if (type === 'success') {
+        keyStatusMsg.className += 'text-emerald-600';
+      } else if (type === 'error') {
+        keyStatusMsg.className += 'text-rose-600';
+      } else if (type === 'testing') {
+        keyStatusMsg.className += 'text-sky-600';
+      } else {
+        keyStatusMsg.className += 'text-slate-400';
+      }
+      keyStatusMsg.textContent = message;
+    }
+
+    apiKeyInput.addEventListener('input', () => {
+      localStorage.setItem('gemini_api_key_pdf_quiz', apiKeyInput.value.trim());
+      setKeyStatus(
+        'neutral',
+        '* API Key chỉ lưu tạm trên trình duyệt của bạn (localStorage) và gửi trực tiếp đến Google API.'
+      );
+    });
+
+    toggleKeyBtn.addEventListener('click', () => {
+      const isPassword = apiKeyInput.type === 'password';
+      apiKeyInput.type = isPassword ? 'text' : 'password';
+      toggleKeyBtn.textContent = isPassword ? 'Ẩn' : 'Hiện';
+    });
+
+    testKeyBtn.addEventListener('click', async () => {
+      const apiKey = apiKeyInput.value.trim();
+      if (!apiKey) {
+        setKeyStatus('error', '❌ Vui lòng nhập Gemini API Key trước khi kiểm tra.');
+        apiKeyInput.focus();
+        return;
+      }
+
+      testKeyBtn.disabled = true;
+      testKeyLabel.textContent = 'Đang kiểm tra...';
+      setKeyStatus('testing', `⏳ Đang kết nối tới Gemini API (${GEMINI_MODEL})...`);
+
+      const startTime = performance.now();
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: 'Trả lời đúng 1 từ: OK' }] }],
+            generationConfig: {
+              temperature: 0,
+              maxOutputTokens: 16
+            }
+          })
+        });
+
+        const data = await response.json();
+        const elapsedMs = Math.round(performance.now() - startTime);
+
+        if (!response.ok) {
+          const errMsg = data?.error?.message || `HTTP ${response.status}`;
+          throw new Error(errMsg);
+        }
+
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (!reply && data?.candidates?.[0]?.finishReason !== 'MAX_TOKENS') {
+          throw new Error('Phản hồi rỗng từ Gemini API.');
+        }
+
+        setKeyStatus(
+          'success',
+          `✅ API Key hoạt động tốt! Kết nối thành công tới ${GEMINI_MODEL} (${elapsedMs} ms).`
+        );
+      } catch (err) {
+        console.error(err);
+        setKeyStatus('error', `❌ API Key không hoạt động: ${err.message}`);
+      } finally {
+        testKeyBtn.disabled = false;
+        testKeyLabel.textContent = 'Kiểm tra Key';
+      }
+    });
+
+    /* =========================================================
+       2. ĐỌC SẴN 4 FILE PDF MẶC ĐỊNH + CACHE TRÌNH DUYỆT
+    ========================================================== */
+    const extraPdfInput = document.getElementById('extra-pdf-input');
+    const reloadDefaultPdfsBtn = document.getElementById('reload-default-pdfs-btn');
+    const pdfFileList = document.getElementById('pdf-file-list');
+    const pdfStatsBadge = document.getElementById('pdf-stats-badge');
+    const statusText = document.getElementById('status-text');
+
+    // Mảng lưu các tài liệu đã nạp: { id, name, isDefault, status, error, pageCount, charCount, pages }
+    let loadedDocs = [];
+    let isPreloadingPdfs = false;
+
+    function normalizeVietnamese(str) {
+      return str
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function updatePdfStats() {
+      const readyDocs = loadedDocs.filter((d) => d.status === 'ready');
+      const totalPages = readyDocs.reduce((sum, doc) => sum + doc.pageCount, 0);
+      const totalChars = readyDocs.reduce((sum, doc) => sum + doc.charCount, 0);
+      const estTokens = Math.round(totalChars / CHARS_PER_TOKEN_EST);
+      pdfStatsBadge.textContent = `${readyDocs.length}/${loadedDocs.length} file sẵn sàng • ${totalPages} trang • ~${estTokens.toLocaleString('vi-VN')} token`;
+    }
+
+    function renderDocList() {
+      pdfFileList.innerHTML = '';
+      loadedDocs.forEach((doc) => {
+        const estTok = Math.round((doc.charCount || 0) / CHARS_PER_TOKEN_EST);
+        const row = document.createElement('div');
+        row.className =
+          'flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs';
+
+        let metaHtml = '';
+        if (doc.status === 'loading') {
+          metaHtml = `<p class="text-sky-600 font-medium mt-0.5">⏳ Đang đọc nội dung...</p>`;
+        } else if (doc.status === 'error') {
+          metaHtml = `<p class="text-rose-600 mt-0.5 truncate" title="${doc.error || ''}">❌ Lỗi: ${doc.error || 'Không đọc được file'}</p>`;
+        } else {
+          metaHtml = `<p class="text-emerald-700 font-medium mt-0.5">✓ Đã đọc sẵn • ${doc.pageCount} trang • ~${estTok.toLocaleString('vi-VN')} token</p>`;
+        }
+
+        const badge = doc.isDefault
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 font-semibold ml-1.5">Mặc định</span>`
+          : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 font-semibold ml-1.5">Bổ sung</span>`;
+
+        const actionBtn = !doc.isDefault
+          ? `<button type="button" data-id="${doc.id}" class="remove-doc-btn px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer">Xóa</button>`
+          : '';
+
+        row.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold text-slate-800 truncate flex items-center" title="${doc.name}">
+              <span>📕 ${doc.name}</span>${badge}
+            </p>
+            ${metaHtml}
+          </div>
+          ${actionBtn}
+        `;
+        pdfFileList.appendChild(row);
+      });
+
+      document.querySelectorAll('.remove-doc-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-id');
+          loadedDocs = loadedDocs.filter((d) => d.id !== id);
+          renderDocList();
+          updatePdfStats();
+        });
+      });
+    }
+
+    async function parsePdfArrayBuffer(arrayBuffer, docName) {
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const totalPages = pdf.numPages;
+      const pages = [];
+      let totalChars = 0;
+
+      for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const pageStrings = textContent.items.map((item) => item.str).join(' ').replace(/\s+/g, ' ').trim();
+        totalChars += pageStrings.length;
+        pages.push({
+          docName,
+          pageNum,
+          text: pageStrings,
+          normText: normalizeVietnamese(pageStrings)
+        });
+      }
+
+      return {
+        pageCount: totalPages,
+        charCount: totalChars,
+        pages
+      };
+    }
+
+    // Đọc sẵn danh sách 4 file PDF mặc định từ đường dẫn cứng
+    async function preloadDefaultPdfs(forceReload = false) {
+      if (isPreloadingPdfs) return;
+      isPreloadingPdfs = true;
+
+      const extraDocs = loadedDocs.filter((d) => !d.isDefault);
+      loadedDocs = DEFAULT_PDF_URLS.map((url, idx) => {
+        const fileName = decodeURIComponent(url.split('/').pop() || `file-${idx + 1}.pdf`);
+        return {
+          id: `default_${idx}_${url}`,
+          url,
+          name: fileName,
+          isDefault: true,
+          status: 'loading',
+          error: '',
+          pageCount: 0,
+          charCount: 0,
+          pages: []
+        };
+      }).concat(extraDocs);
+
+      renderDocList();
+      updatePdfStats();
+      statusText.textContent = 'Đang chủ động đọc sẵn 4 file PDF mặc định...';
+
+      for (let i = 0; i < loadedDocs.length; i++) {
+        const doc = loadedDocs[i];
+        if (!doc.isDefault) continue;
+
+        try {
+          const cacheKey = `pdf_cache_v1::${doc.url}`;
+          if (!forceReload) {
+            const cachedRaw = sessionStorage.getItem(cacheKey);
+            if (cachedRaw) {
+              const cached = JSON.parse(cachedRaw);
+              doc.pageCount = cached.pageCount;
+              doc.charCount = cached.charCount;
+              doc.pages = cached.pages;
+              doc.status = 'ready';
+              renderDocList();
+              updatePdfStats();
+              continue;
+            }
+          }
+
+          const res = await fetch(encodeURI(doc.url));
+          if (!res.ok) {
+            throw new Error(`Không tìm thấy file (${res.status}) tại ${doc.url}`);
+          }
+          const arrayBuffer = await res.arrayBuffer();
+          const parsed = await parsePdfArrayBuffer(arrayBuffer, doc.name);
+
+          doc.pageCount = parsed.pageCount;
+          doc.charCount = parsed.charCount;
+          doc.pages = parsed.pages;
+          doc.status = 'ready';
+
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify(parsed));
+          } catch (quotaErr) {
+            // Bỏ qua nếu dung lượng file vượt quá giới hạn sessionStorage
+          }
+        } catch (err) {
+          console.error(err);
+          doc.status = 'error';
+          doc.error = err.message;
+        }
+
+        renderDocList();
+        updatePdfStats();
+      }
+
+      isPreloadingPdfs = false;
+      const readyCount = loadedDocs.filter((d) => d.status === 'ready').length;
+      statusText.textContent =
+        readyCount > 0
+          ? `Đã đọc sẵn ${readyCount} file PDF! Bây giờ chỉ cần dán ảnh hoặc nhập text câu hỏi để giải.`
+          : `Chưa đọc được file PDF mặc định. Kiểm tra lại đường dẫn trong DEFAULT_PDF_URLS hoặc chạy qua local server.`;
+    }
+
+    reloadDefaultPdfsBtn.addEventListener('click', () => {
+      preloadDefaultPdfs(true);
+    });
+
+    extraPdfInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const file of files) {
+        const tempDoc = {
+          id: `extra_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+          isDefault: false,
+          status: 'loading',
+          error: '',
+          pageCount: 0,
+          charCount: 0,
+          pages: []
+        };
+        loadedDocs.push(tempDoc);
+        renderDocList();
+
+        try {
+          const buf = await file.arrayBuffer();
+          const parsed = await parsePdfArrayBuffer(buf, file.name);
+          tempDoc.pageCount = parsed.pageCount;
+          tempDoc.charCount = parsed.charCount;
+          tempDoc.pages = parsed.pages;
+          tempDoc.status = 'ready';
+        } catch (err) {
+          tempDoc.status = 'error';
+          tempDoc.error = err.message;
+        }
+        renderDocList();
+        updatePdfStats();
+      }
+      extraPdfInput.value = '';
+    });
+
+    /* =========================================================
+       3. NHẬN CÂU HỎI: ẢNH + TEXT
+    ========================================================== */
+    const imageDropzone = document.getElementById('image-dropzone');
+    const questionImgInput = document.getElementById('question-img-input');
+    const questionImgPreview = document.getElementById('question-img-preview');
+    const imagePlaceholder = document.getElementById('image-placeholder');
+    const clearImageBtn = document.getElementById('clear-image-btn');
+    const questionTextInput = document.getElementById('question-text-input');
+    const clearTextBtn = document.getElementById('clear-text-btn');
+
+    let questionImageData = null;
+
+    function loadQuestionImage(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
+        const [meta, base64] = dataUrl.split(',');
+        const mimeType = meta.match(/:(.*?);/)[1];
+        questionImageData = { mimeType, base64 };
+
+        questionImgPreview.src = dataUrl;
+        questionImgPreview.classList.remove('hidden');
+        imagePlaceholder.classList.add('hidden');
+        clearImageBtn.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    imageDropzone.addEventListener('click', (e) => {
+      if (e.target !== clearImageBtn) {
+        questionImgInput.click();
+      }
+    });
+
+    questionImgInput.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) {
+        loadQuestionImage(e.target.files[0]);
+      }
+      questionImgInput.value = '';
+    });
+
+    imageDropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      imageDropzone.classList.add('border-sky-500', 'bg-sky-50');
+    });
+
+    imageDropzone.addEventListener('dragleave', () => {
+      imageDropzone.classList.remove('border-sky-500', 'bg-sky-50');
+    });
+
+    imageDropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      imageDropzone.classList.remove('border-sky-500', 'bg-sky-50');
+      if (e.dataTransfer?.files?.[0]) {
+        loadQuestionImage(e.dataTransfer.files[0]);
+      }
+    });
+
+    window.addEventListener('paste', (e) => {
+      if (document.activeElement === questionTextInput) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          loadQuestionImage(file);
+          break;
+        }
+      }
+    });
+
+    clearImageBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      questionImageData = null;
+      questionImgPreview.src = '';
+      questionImgPreview.classList.add('hidden');
+      imagePlaceholder.classList.remove('hidden');
+      clearImageBtn.classList.add('hidden');
+    });
+
+    clearTextBtn.addEventListener('click', () => {
+      questionTextInput.value = '';
+      questionTextInput.focus();
+    });
+
+    /* =========================================================
+       4. LỌC TRANG LIÊN QUAN TỪ NGUỒN ĐÃ ĐỌC SẴN & GỌI GEMINI
+    ========================================================== */
+    const solveBtn = document.getElementById('solve-btn');
+    const contextModeSelect = document.getElementById('context-mode-select');
+    const resultSection = document.getElementById('result-section');
+    const resultContent = document.getElementById('result-content');
+    const tokenUsageInfo = document.getElementById('token-usage-info');
+    const copyResultBtn = document.getElementById('copy-result-btn');
+
+    let lastRawMarkdown = '';
+
+    async function callGeminiWithRetry(apiKey, payload, onRetryWait) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await response.json();
+        if (response.ok) return data;
+
+        const errMsg = data?.error?.message || `HTTP ${response.status}`;
+        const retryMatch = errMsg.match(/retry in\s+([\d.]+)s/i);
+
+        if (attempt === 1 && retryMatch) {
+          const waitSec = Math.min(Math.ceil(parseFloat(retryMatch[1])) + 1, 25);
+          for (let s = waitSec; s > 0; s--) {
+            if (onRetryWait) onRetryWait(s);
+            await new Promise((r) => setTimeout(r, 1000));
+          }
+          continue;
+        }
+
+        throw new Error(errMsg);
+      }
+    }
+
+    async function extractKeywordsFromImage(apiKey, imgData) {
+      const data = await callGeminiWithRetry(apiKey, {
+        contents: [
+          {
+            parts: [
+              {
+                text: 'Trích xuất nguyên văn toàn bộ câu hỏi và các phương án trắc nghiệm trong ảnh này. Chỉ xuất ra văn bản thuần, không giải thích.'
+              },
+              {
+                inlineData: {
+                  mimeType: imgData.mimeType,
+                  data: imgData.base64
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: { temperature: 0, maxOutputTokens: 1024 }
+      });
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    }
+
+    function selectRelevantPages(readyDocs, queryText) {
+      const allPages = readyDocs.flatMap((doc) => doc.pages);
+      const totalChars = allPages.reduce((sum, p) => sum + p.text.length, 0);
+
+      if (totalChars <= SAFE_MAX_CHARS) {
+        return { selectedPages: allPages, isFiltered: false, totalPages: allPages.length };
+      }
+
+      const stopWords = new Set([
+        'cau', 'hoi', 'chon', 'dap', 'an', 'dung', 'nhat', 'sau', 'day', 'nao', 'la', 'cua',
+        'va', 'cac', 'trong', 'theo', 'voi', 'cho', 'khi', 'nhu', 'the', 've', 'tu', 'den',
+        'mot', 'nhung', 'duoc', 'khong', 'co', 'tai', 'sao', 'gi', 'bang', 'tren', 'duoi'
+      ]);
+
+      const normQuery = normalizeVietnamese(queryText);
+      const tokens = Array.from(
+        new Set(normQuery.split(' ').filter((w) => w.length >= 2 && !stopWords.has(w)))
+      );
+
+      const rawWords = normQuery.split(' ').filter((w) => w.length >= 2);
+      const bigrams = [];
+      for (let i = 0; i < rawWords.length - 1; i++) {
+        bigrams.push(`${rawWords[i]} ${rawWords[i + 1]}`);
+      }
+
+      const scored = allPages.map((page, idx) => {
+        let score = 0;
+        for (const tok of tokens) {
+          if (page.normText.includes(tok)) {
+            score += tok.length >= 5 ? 3 : 1.5;
+          }
+        }
+        for (const bg of bigrams) {
+          if (page.normText.includes(bg)) {
+            score += 5;
+          }
+        }
+        return { page, idx, score };
+      });
+
+      scored.sort((a, b) => b.score - a.score);
+
+      const chosenMap = new Map();
+      let usedChars = 0;
+
+      for (const item of scored) {
+        if (!item.page.text) continue;
+        if (usedChars + item.page.text.length > SAFE_MAX_CHARS && chosenMap.size >= 8) {
+          break;
+        }
+        chosenMap.set(item.idx, item.page);
+        usedChars += item.page.text.length;
+      }
+
+      const selectedPages = Array.from(chosenMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map((entry) => entry[1]);
+
+      return { selectedPages, isFiltered: true, totalPages: allPages.length };
+    }
+
+    solveBtn.addEventListener('click', async () => {
+      if (isPreloadingPdfs) {
+        alert('Hệ thống đang đọc sẵn 4 file PDF mặc định, vui lòng đợi thêm vài giây!');
+        return;
+      }
+
+      const readyDocs = loadedDocs.filter((d) => d.status === 'ready');
+      const apiKey = apiKeyInput.value.trim();
+      const questionText = questionTextInput.value.trim();
+      const mode = contextModeSelect.value;
+
+      if (!apiKey) {
+        alert('Vui lòng nhập Gemini API Key trước!');
+        apiKeyInput.focus();
+        return;
+      }
+      if (readyDocs.length === 0) {
+        alert('Chưa có file PDF nào đọc thành công từ nguồn mặc định!');
+        return;
+      }
+      if (!questionImageData && !questionText) {
+        alert('Vui lòng dán/chọn ảnh hoặc nhập text câu hỏi trắc nghiệm!');
+        return;
+      }
+
+      solveBtn.disabled = true;
+      solveBtn.innerHTML = `<span class="animate-spin">⏳</span> <span>Đang giải câu hỏi...</span>`;
+
+      try {
+        let searchQueryText = questionText;
+
+        if (mode === 'smart' && questionImageData) {
+          statusText.textContent = 'Bước 1/2: Đang đọc chữ trong ảnh để đối chiếu nguồn PDF đã nạp sẵn...';
+          const ocrText = await extractKeywordsFromImage(apiKey, questionImageData);
+          searchQueryText = `${questionText}\n${ocrText}`.trim();
+        }
+
+        let pagesToSend = [];
+        let filterNote = '';
+
+        if (mode === 'smart') {
+          const { selectedPages, isFiltered, totalPages } = selectRelevantPages(readyDocs, searchQueryText);
+          pagesToSend = selectedPages;
+          filterNote = isFiltered
+            ? `Đã đối chiếu ${selectedPages.length}/${totalPages} trang liên quan từ ${readyDocs.length} file PDF đã đọc sẵn.`
+            : `Đã đối chiếu toàn bộ ${totalPages} trang từ ${readyDocs.length} file PDF đã đọc sẵn.`;
+        } else {
+          pagesToSend = readyDocs.flatMap((doc) => doc.pages);
+          filterNote = `Đã gửi toàn bộ ${pagesToSend.length} trang từ ${readyDocs.length} file PDF đã đọc sẵn.`;
+        }
+
+        const combinedPdfContext = pagesToSend
+          .map((p) => `--- [Tài liệu: ${p.docName} | Trang ${p.pageNum}] ---\n${p.text}`)
+          .join('\n\n');
+
+        const inputDescriptionParts = [];
+        if (questionImageData) inputDescriptionParts.push('hình ảnh câu hỏi trắc nghiệm');
+        if (questionText) inputDescriptionParts.push('nội dung text câu hỏi / ghi chú của người dùng');
+        const inputSummary = inputDescriptionParts.join(' và ');
+
+        const promptInstruction = `Bạn là trợ lý học thuật và tra cứu tài liệu chính xác tuyệt đối.
+Hệ thống đã đọc sẵn nội dung từ bộ tài liệu PDF mặc định của người dùng. Dưới đây là phần ngữ cảnh tài liệu liên quan cùng ${inputSummary}.
+
+${questionText ? `CÂU HỎI / GHI CHÚ DẠNG TEXT TỪ NGƯỜI DÙNG:\n"""\n${questionText}\n"""\n` : ''}
+NHIỆM VỤ CỦA BẠN:
+1. Đọc và tổng hợp đầy đủ các câu hỏi trắc nghiệm cùng các phương án (A, B, C, D...) từ ${inputSummary}.
+2. Dựa HOÀN TOÀN vào nội dung tài liệu PDF được cung cấp để trả lời từng câu hỏi.
+3. Với mỗi câu hỏi, trình bày rõ ràng theo cấu trúc:
+   - **Câu [Số câu]:** [Tóm tắt nội dung câu hỏi]
+   - **Đáp án đúng:** **[Ký hiệu & Nội dung đáp án]**
+   - **Giải thích & Trích dẫn:** Giải thích ngắn gọn vì sao chọn đáp án này và nêu rõ thông tin nằm ở **File nào, Trang số mấy**.
+   - Nếu không tìm thấy thông tin trong tài liệu được cung cấp, hãy ghi rõ: *"Không tìm thấy thông tin trong các tài liệu PDF đã tra cứu"*.
+
+NỘI DUNG TÀI LIỆU PDF:
+${combinedPdfContext}`;
+
+        const parts = [{ text: promptInstruction }];
+        if (questionImageData) {
+          parts.push({
+            inlineData: {
+              mimeType: questionImageData.mimeType,
+              data: questionImageData.base64
+            }
+          });
+        }
+
+        statusText.textContent = 'Đang gửi câu hỏi tới Gemini để đối chiếu nguồn PDF...';
+
+        const data = await callGeminiWithRetry(
+          apiKey,
+          {
+            contents: [{ parts }],
+            generationConfig: { temperature: 0.1 }
+          },
+          (secLeft) => {
+            statusText.textContent = `⏳ Chạm giới hạn tốc độ Free Tier, tự động thử lại sau ${secLeft}s...`;
+          }
+        );
+
+        const answerText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!answerText) {
+          throw new Error('Gemini không trả về nội dung phản hồi.');
+        }
+
+        const promptTokensUsed = data?.usageMetadata?.promptTokenCount;
+        tokenUsageInfo.textContent = promptTokensUsed
+          ? `${filterNote} (Đã dùng ${promptTokensUsed.toLocaleString('vi-VN')} input tokens)`
+          : filterNote;
+
+        lastRawMarkdown = answerText;
+        resultContent.innerHTML = marked.parse(answerText);
+        resultSection.classList.remove('hidden');
+        resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        statusText.textContent = 'Hoàn tất! Đã trả lời câu hỏi dựa trên nguồn PDF đã đọc sẵn.';
+      } catch (error) {
+        console.error(error);
+        alert(`Có lỗi xảy ra: ${error.message}`);
+        statusText.textContent = `Lỗi: ${error.message}`;
+      } finally {
+        solveBtn.disabled = false;
+        solveBtn.innerHTML = `<span>✨ Giải Trắc Nghiệm</span>`;
+      }
+    });
+
+    copyResultBtn.addEventListener('click', () => {
+      if (!lastRawMarkdown) return;
+      navigator.clipboard.writeText(lastRawMarkdown).then(() => {
+        copyResultBtn.textContent = 'Đã sao chép ✓';
+        setTimeout(() => {
+          copyResultBtn.textContent = 'Sao chép kết quả';
+        }, 2000);
+      });
+    });
+
+    // Tự động đọc sẵn 4 file PDF mặc định ngay khi trang mở
+    window.addEventListener('DOMContentLoaded', () => {
+      preloadDefaultPdfs(false);
+    });
+  </script>
+</body>
+</html>
